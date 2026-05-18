@@ -103,6 +103,9 @@
         const response = await fetch(`${API_URL}?action=get_all`);
         const result = await response.json();
 
+        console.log("Respon dari Google:", result);
+        console.log("Data Barang:", result.barang);
+
         if(result.status === "success") {
           masterBarang = result.barang;
           renderBarangDropdown();
