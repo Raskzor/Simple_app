@@ -19,8 +19,8 @@
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-            <h2 class="text-lg font-bold mb-4 text-gray-900">🛒 Catat Transaksi Baru</h2>
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 space-y-4">
+            <h2 class="text-lg font-bold text-gray-900">🛒 Catat Transaksi Baru</h2>
             <form id="formTransaksi" onsubmit="handleSimpanTransaksi(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 mb-1">Jenis Gerakan</label>
@@ -31,7 +31,12 @@
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-600 mb-1">Pilih Barang</label>
-                    <select id="txBarang" class="w-full p-2.5 border rounded-lg bg-white text-sm">
+                    <select id="txBarang" class="w-full p-2.5 border rounded-lg bg-white text-sm"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Pelanggan (Opsional)</label>
+                    <select id="txPelanggan" class="w-full p-2.5 border rounded-lg bg-white text-sm">
+                        <option value="">-- Pembeli Umum (Umum) --</option>
                     </select>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
@@ -71,11 +76,67 @@
             </div>
         </div>
     </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+            <h2 class="text-lg font-bold mb-4 text-gray-900">👥 Pendaftaran Pelanggan Baru</h2>
+            <form id="formPelanggan" onsubmit="handleSimpanPelanggan(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Nama Lengkap</label>
+                    <input type="text" id="custNama" required placeholder="Contoh: Budi Santoso" class="w-full p-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">No. WhatsApp</label>
+                    <input type="text" id="custWa" required placeholder="Contoh: 08123456789" class="w-full p-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Alamat Rumah</label>
+                    <textarea id="custAlamat" rows="2" placeholder="Nama jalan, nomor rumah, kota..." class="w-full p-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                </div>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg text-sm font-medium transition">Daftarkan Pelanggan</button>
+            </form>
+        </div>
+
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col">
+            <h2 class="text-lg font-bold mb-3 text-gray-900">📑 Riwayat Transaksi Terakhir</h2>
+
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div class="bg-amber-50 p-3 rounded-lg border border-amber-100">
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-amber-700">Penjualan Bulan Ini</p>
+                    <p id="totalPenjualanBulanIni" class="text-sm font-extrabold text-amber-900">Rp 0</p>
+                </div>
+                <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                    <p class="text-[10px] uppercase tracking-wider font-bold text-blue-700">Restock Bulan Ini</p>
+                    <p id="totalRestockBulanIni" class="text-sm font-extrabold text-blue-900">Rp 0</p>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto flex-1 max-h-[200px]">
+                <table class="w-full text-left text-sm text-gray-600">
+                    <thead>
+                    <tr class="border-b border-gray-200 text-xs font-bold uppercase text-gray-400">
+                        <th class="py-2">Tipe</th>
+                        <th class="py-2">ID Barang</th>
+                        <th class="py-2 text-right">Qty</th>
+                        <th class="py-2 text-right">Total</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tabelTransaksiBody">
+                    <tr>
+                        <td colspan="4" class="py-4 text-center text-gray-400 text-xs">Belum ada riwayat transaksi...</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
     let API_URL = localStorage.getItem("umkm_api_url") || "";
     let masterBarang = [];
+    let masterPelanggan = [];
+    let logTransaksi = [];
 
     window.onload = function() {
       if(API_URL) {
@@ -96,20 +157,27 @@
       }
     }
 
-    // Ambil Data Massal Menggunakan Parameter `action=get_all`
     async function loadDataDariSheets() {
       if(!API_URL) return;
       try {
-        const response = await fetch(`${API_URL}?action=get_all`);
+        const response = await fetch(`${API_URL}?action=get_all`, {
+            method: 'GET',
+            redirect: 'follow'
+        });
         const result = await response.json();
 
         console.log("Respon dari Google:", result);
-        console.log("Data Barang:", result.barang);
 
         if(result.status === "success") {
-          masterBarang = result.barang;
+          masterBarang = result.barang || [];
+          masterPelanggan = result.pelanggan || [];
+          logTransaksi = result.transaksi || [];
+
           renderBarangDropdown();
+          renderPelangganDropdown();
           renderStokTable();
+          renderTransaksiTable();
+          hitungAkumulasiBulanIni(); // Panggil fungsi hitung omset bulanan
         }
       } catch (error) {
         console.error("Gagal mengambil data:", error);
@@ -118,26 +186,84 @@
 
     function renderBarangDropdown() {
       const select = document.getElementById("txBarang");
+      if(masterBarang.length === 0) {
+        select.innerHTML = `<option value="">-- Barang Kosong --</option>`;
+        return;
+      }
       select.innerHTML = masterBarang.map(b => `<option value="${b.id_barang}" data-harga="${b.harga_jual}">${b.nama_barang} (Stok: ${b.stok_realtime})</option>`).join("");
       hitungTotalOtomatis();
+    }
+
+    function renderPelangganDropdown() {
+      const select = document.getElementById("txPelanggan");
+      const defaultOption = `<option value="">-- Pembeli Umum (Umum) --</option>`;
+      const options = masterPelanggan.map(p => `<option value="${p.id_pelanggan}">${p.nama_pelanggan} (${p.no_whatsapp})</option>`).join("");
+      select.innerHTML = defaultOption + options;
     }
 
     function renderStokTable() {
       const tbody = document.getElementById("tabelStokBody");
       if(masterBarang.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-center text-xs">Belum ada data produk.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-center text-gray-400 text-xs">Belum ada data produk.</td></tr>`;
         return;
       }
       tbody.innerHTML = masterBarang.map(b => `
-        <tr class="border-b border-gray-100">
+        <tr class="border-b border-gray-100 text-xs md:text-sm">
           <td class="py-3 font-medium text-gray-900">${b.nama_barang}</td>
           <td class="py-3 text-right">Rp ${Number(b.harga_jual).toLocaleString('id-ID')}</td>
-          <td class="py-3 text-right font-bold ${b.stok_realtime < 5 ? 'text-rose-600' : 'text-emerald-600'}">${b.stok_realtime}</td>
+          <td class="py-3 text-right font-bold ${Number(b.stok_realtime) < 5 ? 'text-rose-600' : 'text-emerald-600'}">${b.stok_realtime}</td>
         </tr>
       `).join("");
     }
 
-    // Logika Hitung Otomatis di Sisi Client
+    function renderTransaksiTable() {
+      const tbody = document.getElementById("tabelTransaksiBody");
+      if(logTransaksi.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-gray-400 text-xs">Belum ada riwayat transaksi.</td></tr>`;
+        return;
+      }
+      const reversedTrx = [...logTransaksi].reverse();
+
+      tbody.innerHTML = reversedTrx.slice(0, 15).map(t => `
+        <tr class="border-b border-gray-100 text-xs">
+          <td class="py-2.5 font-bold ${t.jenis_transaksi === 'MASUK' ? 'text-blue-600' : 'text-amber-600'}">${t.jenis_transaksi}</td>
+          <td class="py-2.5 text-gray-500">${t.id_barang}</td>
+          <td class="py-2.5 text-right font-medium">${t.qty}</td>
+          <td class="py-2.5 text-right font-semibold text-gray-900">Rp ${Number(t.total_harga).toLocaleString('id-ID')}</td>
+        </tr>
+      `).join("");
+    }
+
+    // FUNGSI BARU: HITUNG TOTAL TRANSAKSI BULAN BERJALAN
+    function hitungAkumulasiBulanIni() {
+      const sekarang = new Date();
+      const bulanSekarang = sekarang.getMonth(); // 0 = Januari, 11 = Desember
+      const tahunSekarang = sekarang.getFullYear();
+
+      let totalPenjualan = 0;
+      let totalRestock = 0;
+
+      logTransaksi.forEach(t => {
+        if (!t.waktu) return;
+
+        const tanggalTrx = new Date(t.waktu);
+
+        // Memastikan transaksi berada pada bulan & tahun berjalan saat ini
+        if (tanggalTrx.getMonth() === bulanSekarang && tanggalTrx.getFullYear() === tahunSekarang) {
+          const nominal = Number(t.total_harga) || 0;
+          if (t.jenis_transaksi === "KELUAR") {
+            totalPenjualan += nominal;
+          } else if (t.jenis_transaksi === "MASUK") {
+            totalRestock += nominal;
+          }
+        }
+      });
+
+      // Render hasil penjumlahan ke komponen HTML
+      document.getElementById("totalPenjualanBulanIni").innerText = "Rp " + totalPenjualan.toLocaleString('id-ID');
+      document.getElementById("totalRestockBulanIni").innerText = "Rp " + totalRestock.toLocaleString('id-ID');
+    }
+
     document.getElementById("txQty").addEventListener("input", hitungTotalOtomatis);
     document.getElementById("txBarang").addEventListener("change", hitungTotalOtomatis);
 
@@ -151,17 +277,16 @@
       document.getElementById("txTotal").value = harga * qty;
     }
 
-    // Simpan Transaksi Ke Google Sheets Lewat POST Method
     async function handleSimpanTransaksi(e) {
       e.preventDefault();
       if(!API_URL) return alert("Atur URL database terlebih dahulu!");
 
       const payload = {
         action: "add_transaksi",
-        id_transaksi: "TRX-" + Date.now(), // Generate unique ID berbasis timestamp waktu
+        id_transaksi: "TRX-" + Date.now(),
         jenis_transaksi: document.getElementById("txJenis").value,
         id_barang: document.getElementById("txBarang").value,
-        id_pelanggan: "", // Bisa dikembangkan lebih lanjut untuk database customer
+        id_pelanggan: document.getElementById("txPelanggan").value,
         qty: parseInt(document.getElementById("txQty").value),
         total_harga: parseInt(document.getElementById("txTotal").value)
       };
@@ -175,10 +300,38 @@
         if(res.status === "success") {
           alert("Transaksi Berhasil Dicatat ke Google Excel!");
           document.getElementById("formTransaksi").reset();
-          loadDataDariSheets(); // Refresh tampilan data terbaru
+          loadDataDariSheets();
         }
       } catch (err) {
-        alert("Gagal mengirim data ke server Google.");
+        alert("Gagal mengirim transaksi ke server Google.");
+      }
+    }
+
+    async function handleSimpanPelanggan(e) {
+      e.preventDefault();
+      if(!API_URL) return alert("Atur URL database terlebih dahulu!");
+
+      const payload = {
+        action: "add_pelanggan",
+        id_pelanggan: "CUST-" + Math.floor(1000 + Math.random() * 9000),
+        nama_pelanggan: document.getElementById("custNama").value.trim(),
+        no_whatsapp: document.getElementById("custWa").value.trim(),
+        alamat: document.getElementById("custAlamat").value.trim()
+      };
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if(res.status === "success") {
+          alert("Data Pelanggan Baru Berhasil Disimpan!");
+          document.getElementById("formPelanggan").reset();
+          loadDataDariSheets();
+        }
+      } catch (err) {
+        alert("Gagal mengirim data pelanggan ke server Google.");
       }
     }
 </script>
