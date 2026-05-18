@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Pos & Inventori UMKM</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 p-6">
+
+<div class="max-w-4xl mx-auto space-y-6">
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+        <h2 class="text-lg font-bold mb-3 text-indigo-600">🔌 Konfigurasi Database Klien</h2>
+        <div class="flex gap-2">
+            <input type="text" id="apiUrlInput" placeholder="Masukkan URL Google Apps Script Klien" class="flex-1 px-4 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <button onclick="saveConfig()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition">Simpan</button>
+        </div>
+        <p id="configStatus" class="text-xs text-gray-500 mt-2">Status: Belum Terhubung</p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+            <h2 class="text-lg font-bold mb-4 text-gray-900">🛒 Catat Transaksi Baru</h2>
+            <form id="formTransaksi" onsubmit="handleSimpanTransaksi(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Jenis Gerakan</label>
+                    <select id="txJenis" class="w-full p-2.5 border rounded-lg bg-white text-sm">
+                        <option value="KELUAR">Penjualan (Barang Keluar)</option>
+                        <option value="MASUK">Kulakan/Restock (Barang Masuk)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Pilih Barang</label>
+                    <select id="txBarang" class="w-full p-2.5 border rounded-lg bg-white text-sm">
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Quantity (Qty)</label>
+                        <input type="number" id="txQty" min="1" value="1" class="w-full p-2.5 border rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Total Harga (Rp)</label>
+                        <input type="number" id="txTotal" placeholder="0" class="w-full p-2.5 border rounded-lg bg-gray-100 text-sm font-bold" readonly>
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg text-sm font-medium transition">Simpan Transaksi</button>
+            </form>
+        </div>
+
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-gray-900">📦 Live Stok Barang</h2>
+                <button onclick="loadDataDariSheets()" class="text-indigo-600 hover:text-indigo-800 text-xs font-semibold">🔄 Refresh Data</button>
+            </div>
+            <div class="overflow-x-auto flex-1">
+                <table class="w-full text-left text-sm text-gray-600">
+                    <thead>
+                    <tr class="border-b border-gray-200 text-xs font-bold uppercase text-gray-400">
+                        <th class="py-2">Nama</th>
+                        <th class="py-2 text-right">Harga Jual</th>
+                        <th class="py-2 text-right">Stok</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tabelStokBody">
+                    <tr>
+                        <td colspan="3" class="py-4 text-center text-gray-400 text-xs">Memuat data basis data...</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let API_URL = localStorage.getItem("umkm_api_url") || "";
+    let masterBarang = [];
+
+    window.onload = function() {
+      if(API_URL) {
+        document.getElementById("apiUrlInput").value = API_URL;
+        document.getElementById("configStatus").innerText = "Status: Terhubung ke Database Aktif";
+        document.getElementById("configStatus").className = "text-xs text-emerald-600 font-semibold mt-2";
+        loadDataDariSheets();
+      }
+    };
+
+    function saveConfig() {
+      const url = document.getElementById("apiUrlInput").value.trim();
+      if(url) {
+        localStorage.setItem("umkm_api_url", url);
+        API_URL = url;
+        alert("Konfigurasi database klien berhasil disimpan!");
+        location.reload();
+      }
+    }
+
+    // Ambil Data Massal Menggunakan Parameter `action=get_all`
+    async function loadDataDariSheets() {
+      if(!API_URL) return;
+      try {
+        const response = await fetch(`${API_URL}?action=get_all`);
+        const result = await response.json();
+
+        if(result.status === "success") {
+          masterBarang = result.barang;
+          renderBarangDropdown();
+          renderStokTable();
+        }
+      } catch (error) {
+        console.error("Gagal mengambil data:", error);
+      }
+    }
+
+    function renderBarangDropdown() {
+      const select = document.getElementById("txBarang");
+      select.innerHTML = masterBarang.map(b => `<option value="${b.id_barang}" data-harga="${b.harga_jual}">${b.nama_barang} (Stok: ${b.stok_realtime})</option>`).join("");
+      hitungTotalOtomatis();
+    }
+
+    function renderStokTable() {
+      const tbody = document.getElementById("tabelStokBody");
+      if(masterBarang.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-center text-xs">Belum ada data produk.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = masterBarang.map(b => `
+        <tr class="border-b border-gray-100">
+          <td class="py-3 font-medium text-gray-900">${b.nama_barang}</td>
+          <td class="py-3 text-right">Rp ${Number(b.harga_jual).toLocaleString('id-ID')}</td>
+          <td class="py-3 text-right font-bold ${b.stok_realtime < 5 ? 'text-rose-600' : 'text-emerald-600'}">${b.stok_realtime}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Logika Hitung Otomatis di Sisi Client
+    document.getElementById("txQty").addEventListener("input", hitungTotalOtomatis);
+    document.getElementById("txBarang").addEventListener("change", hitungTotalOtomatis);
+
+    function hitungTotalOtomatis() {
+      const select = document.getElementById("txBarang");
+      const selectedOption = select.options[select.selectedIndex];
+      if(!selectedOption) return;
+
+      const harga = selectedOption.getAttribute("data-harga");
+      const qty = document.getElementById("txQty").value;
+      document.getElementById("txTotal").value = harga * qty;
+    }
+
+    // Simpan Transaksi Ke Google Sheets Lewat POST Method
+    async function handleSimpanTransaksi(e) {
+      e.preventDefault();
+      if(!API_URL) return alert("Atur URL database terlebih dahulu!");
+
+      const payload = {
+        action: "add_transaksi",
+        id_transaksi: "TRX-" + Date.now(), // Generate unique ID berbasis timestamp waktu
+        jenis_transaksi: document.getElementById("txJenis").value,
+        id_barang: document.getElementById("txBarang").value,
+        id_pelanggan: "", // Bisa dikembangkan lebih lanjut untuk database customer
+        qty: parseInt(document.getElementById("txQty").value),
+        total_harga: parseInt(document.getElementById("txTotal").value)
+      };
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        const res = await response.json();
+        if(res.status === "success") {
+          alert("Transaksi Berhasil Dicatat ke Google Excel!");
+          document.getElementById("formTransaksi").reset();
+          loadDataDariSheets(); // Refresh tampilan data terbaru
+        }
+      } catch (err) {
+        alert("Gagal mengirim data ke server Google.");
+      }
+    }
+</script>
+</body>
+</html>
